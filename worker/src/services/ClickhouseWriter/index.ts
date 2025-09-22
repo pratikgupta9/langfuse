@@ -13,11 +13,12 @@ import {
   DatasetRunItemRecordInsertType,
 } from "@langfuse/shared/src/server";
 
-import { env } from "../../env";
+import { env, CLICKHOUSE_ENCRYPTION_ENABLED } from "../../env";
 import { logger } from "@langfuse/shared/src/server";
 import { instrumentAsync } from "@langfuse/shared/src/server";
 import { SpanKind } from "@opentelemetry/api";
 import { backOff } from "exponential-backoff";
+import { encrypt } from "@langfuse/shared/encryption";
 
 export class ClickhouseWriter {
   private static instance: ClickhouseWriter | null = null;
@@ -246,8 +247,9 @@ export class ClickhouseWriter {
       const metadata = record.metadata;
       const truncatedMetadata: Record<string, string> = {};
       for (const [key, value] of Object.entries(metadata)) {
-        if (value && value.length > maxFieldSize) {
-          truncatedMetadata[key] = truncateField(value) || "";
+        const str = value == null ? null : String(value);
+        if (str && str.length > maxFieldSize) {
+          truncatedMetadata[key] = truncateField(str) || "";
           logger.info(
             `Truncated oversized metadata for record ${record.id} of type ${tableName} and key ${key}`,
             {
@@ -255,7 +257,7 @@ export class ClickhouseWriter {
             },
           );
         } else {
-          truncatedMetadata[key] = value;
+          truncatedMetadata[key] = str ?? "";
         }
       }
       record.metadata = truncatedMetadata;
@@ -457,25 +459,33 @@ export class ClickhouseWriter {
   }): Promise<void> {
     const startTime = Date.now();
 
+    const shouldEncrypt = CLICKHOUSE_ENCRYPTION_ENABLED;
+    logger.info(`shouldEncrypt: ${shouldEncrypt}`);
+    const encryptedRecords = shouldEncrypt
+      ? (params.records.map((r: any) =>
+          this.encryptRecord(params.table, r),
+        ) as RecordInsertType<T>[])
+      : params.records;
+
     await (ClickhouseWriter.client ?? clickhouseClient())
       .insert({
         table: params.table,
         format: "JSONEachRow",
-        values: params.records,
+        values: encryptedRecords,
         clickhouse_settings: {
           log_comment: JSON.stringify({
             feature: "ingestion",
             type: params.table,
             operation_name: "writeToClickhouse",
             projectId:
-              params.records.length > 0
-                ? params.records[0].project_id
+              encryptedRecords.length > 0
+                ? encryptedRecords[0].project_id
                 : undefined,
           }),
         },
       })
-      .catch((err) => {
-        logger.error(`ClickhouseWriter.writeToClickhouse ${err}`);
+      .catch((err: unknown) => {
+        logger.error(`ClickhouseWriter.writeToClickhouse ${String(err)}`);
 
         throw err;
       });
@@ -485,6 +495,65 @@ export class ClickhouseWriter {
     );
 
     recordGauge("ingestion_clickhouse_insert", params.records.length);
+  }
+
+  private encryptRecord<T extends TableName>(table: T, record: any): any {
+    try {
+      // Clone to avoid mutating the original
+      const r = { ...record };
+
+      // Traces: input, output, metadata values
+      if (table === TableName.Traces) {
+        if (r.input != null) r.input = encrypt(String(r.input));
+        if (r.output != null) r.output = encrypt(String(r.output));
+        if (r.metadata && typeof r.metadata === "object") {
+          r.metadata = Object.fromEntries(
+            Object.entries(r.metadata).map(([k, v]) => [
+              k,
+              v == null ? v : encrypt(String(v)),
+            ]),
+          );
+        }
+      }
+
+      // Observations: input, output, metadata values, model_parameters, status_message
+      if (table === TableName.Observations) {
+        if (r.input != null) r.input = encrypt(String(r.input));
+        if (r.output != null) r.output = encrypt(String(r.output));
+        if (r.model_parameters != null)
+          r.model_parameters = encrypt(String(r.model_parameters));
+        if (r.status_message != null)
+          r.status_message = encrypt(String(r.status_message));
+        if (r.metadata && typeof r.metadata === "object") {
+          r.metadata = Object.fromEntries(
+            Object.entries(r.metadata).map(([k, v]) => [
+              k,
+              v == null ? v : encrypt(String(v)),
+            ]),
+          );
+        }
+      }
+
+      // Scores: comment, string_value, metadata values
+      if (table === TableName.Scores) {
+        if (r.comment != null) r.comment = encrypt(String(r.comment));
+        if (r.string_value != null)
+          r.string_value = encrypt(String(r.string_value));
+        if (r.metadata && typeof r.metadata === "object") {
+          r.metadata = Object.fromEntries(
+            Object.entries(r.metadata).map(([k, v]) => [
+              k,
+              v == null ? v : encrypt(String(v)),
+            ]),
+          );
+        }
+      }
+
+      return r;
+    } catch (e) {
+      logger.error("Failed to encrypt record for ClickHouse insert", e);
+      return record; // Fallback to original on failure
+    }
   }
 }
 

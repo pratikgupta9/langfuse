@@ -47,6 +47,9 @@ import {
   type AgentGraphDataResponse,
   AgentGraphDataSchema,
 } from "@/src/features/trace-graph-view/types";
+import { applyInputOutputRendering } from "@langfuse/shared/src/server/utils/rendering";
+import { parseMetadataCHRecordToDomain } from "@langfuse/shared/src/server/utils/metadata_conversion";
+import { DEFAULT_RENDERING_PROPS } from "@langfuse/shared/src/server/utils/rendering";
 
 const TraceFilterOptions = z.object({
   projectId: z.string(), // Required for protectedProjectProcedure
@@ -111,7 +114,33 @@ export const traceRouter = createTRPCRouter({
         limit: input.limit,
         page: input.page,
       });
-      return { traces };
+
+      const rendering = DEFAULT_RENDERING_PROPS;
+      const decrypted = traces.map((t) => ({
+        ...t,
+        input:
+          (t as any).input != null
+            ? (applyInputOutputRendering(
+                (t as any).input as string,
+                rendering,
+              ) as any)
+            : (t as any).input,
+        output:
+          (t as any).output != null
+            ? (applyInputOutputRendering(
+                (t as any).output as string,
+                rendering,
+              ) as any)
+            : (t as any).output,
+        metadata:
+          (t as any).metadata != null
+            ? parseMetadataCHRecordToDomain(
+                (t as any).metadata as Record<string, string>,
+              )
+            : (t as any).metadata,
+      }));
+
+      return { traces: decrypted };
     }),
   countAll: protectedProjectProcedure
     .input(TraceFilterOptions)

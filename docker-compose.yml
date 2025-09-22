@@ -71,10 +71,11 @@ services:
     restart: always
     depends_on: *langfuse-depends-on
     ports:
-      - 3000:3000
+      - 3010:3000
     environment:
       <<: *langfuse-worker-env
       NEXTAUTH_SECRET: mysecret # CHANGEME
+      NEXTAUTH_URL: http://localhost:3010
       LANGFUSE_INIT_ORG_ID: ${LANGFUSE_INIT_ORG_ID:-}
       LANGFUSE_INIT_ORG_NAME: ${LANGFUSE_INIT_ORG_NAME:-}
       LANGFUSE_INIT_PROJECT_ID: ${LANGFUSE_INIT_PROJECT_ID:-}

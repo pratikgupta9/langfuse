@@ -1,6 +1,7 @@
 import { JsonNested } from "../../utils/zod";
 import { parseJsonPrioritised } from "../../utils/json";
 import { env } from "../../env";
+import { decrypt } from "../../encryption/encryption";
 
 /**
  * Rendering properties used to control how data is processed and returned
@@ -27,6 +28,14 @@ export const DEFAULT_RENDERING_PROPS: RenderingProps = {
   shouldJsonParse: true,
 };
 
+function safeDecrypt(text: string): string {
+  try {
+    return decrypt(text);
+  } catch {
+    return text;
+  }
+}
+
 /**
  * Transform input/output fields based on rendering properties.
  */
@@ -35,21 +44,24 @@ export const applyInputOutputRendering = (
   renderingProps: RenderingProps,
 ): JsonNested | string | null => {
   if (!io) return null;
-  let result: JsonNested | string = io;
+
+  // Decrypt first; fall back to original on failure
+  const plain = safeDecrypt(io);
+  let result: JsonNested | string = plain;
 
   if (
     renderingProps.truncated &&
-    io.length > env.LANGFUSE_SERVER_SIDE_IO_CHAR_LIMIT
+    plain.length > env.LANGFUSE_SERVER_SIDE_IO_CHAR_LIMIT
   ) {
     result =
-      io.slice(0, env.LANGFUSE_SERVER_SIDE_IO_CHAR_LIMIT) + "...[truncated]";
+      plain.slice(0, env.LANGFUSE_SERVER_SIDE_IO_CHAR_LIMIT) + "...[truncated]";
   }
 
   if (
     renderingProps.truncated &&
-    io.length === env.LANGFUSE_SERVER_SIDE_IO_CHAR_LIMIT
+    plain.length === env.LANGFUSE_SERVER_SIDE_IO_CHAR_LIMIT
   ) {
-    result = io + "...[truncated]";
+    result = plain + "...[truncated]";
   }
 
   return renderingProps.shouldJsonParse

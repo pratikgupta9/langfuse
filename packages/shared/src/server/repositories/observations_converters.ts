@@ -12,6 +12,15 @@ import {
   applyInputOutputRendering,
 } from "../utils/rendering";
 import { logger } from "../logger";
+import { decrypt } from "../../encryption/encryption";
+
+function safeDecrypt(text: string): string {
+  try {
+    return decrypt(text);
+  } catch {
+    return text;
+  }
+}
 
 export const convertObservation = (
   record: ObservationRecordReadType,
@@ -46,12 +55,14 @@ export const convertObservation = (
     name: record.name ?? null,
     metadata: parseMetadataCHRecordToDomain(record.metadata),
     level: record.level as ObservationLevelType,
-    statusMessage: record.status_message ?? null,
+    statusMessage: record.status_message
+      ? safeDecrypt(record.status_message)
+      : null,
     version: record.version ?? null,
     input: applyInputOutputRendering(record.input, renderingProps),
     output: applyInputOutputRendering(record.output, renderingProps),
     modelParameters: record.model_parameters
-      ? (JSON.parse(record.model_parameters) ?? null)
+      ? (JSON.parse(safeDecrypt(record.model_parameters)) ?? null)
       : null,
     completionStartTime: record.completion_start_time
       ? parseClickhouseUTCDateTimeFormat(record.completion_start_time)

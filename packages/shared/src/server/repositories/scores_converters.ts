@@ -2,6 +2,15 @@ import { ScoreDataType } from "@prisma/client";
 import { ScoreRecordReadType } from "./definitions";
 import { ScoreDomain, ScoreSourceType } from "../../domain/scores";
 import { parseMetadataCHRecordToDomain } from "../utils/metadata_conversion";
+import { decrypt } from "../../encryption/encryption";
+
+function safeDecrypt(text: string): string {
+  try {
+    return decrypt(text);
+  } catch {
+    return text;
+  }
+}
 
 export type ScoreAggregation = {
   id: string;
@@ -26,12 +35,12 @@ export const convertToScore = (row: ScoreRecordReadType): ScoreDomain => {
     name: row.name,
     value: row.value ?? null,
     source: row.source as ScoreSourceType,
-    comment: row.comment ?? null,
+    comment: row.comment ? safeDecrypt(row.comment) : null,
     metadata: parseMetadataCHRecordToDomain(row.metadata),
     authorUserId: row.author_user_id ?? null,
     configId: row.config_id ?? null,
     dataType: row.data_type as ScoreDataType,
-    stringValue: row.string_value ?? null,
+    stringValue: row.string_value ? safeDecrypt(row.string_value) : null,
     queueId: row.queue_id ?? null,
     createdAt: new Date(row.created_at),
     updatedAt: new Date(row.updated_at),

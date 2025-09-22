@@ -3,6 +3,8 @@ import { env } from "../env";
 
 const ENCRYPTION_KEY: string | undefined = env.ENCRYPTION_KEY; // Must be 256 bits (32 bytes, 64 hex characters)
 const IV_LENGTH: number = 12; // For AES-GCM, this is always 12
+const CLICKHOUSE_FIELD_ENCRYPTION_ENABLED =
+  env.LANGFUSE_CLICKHOUSE_ENCRYPTION_ENABLED === "true";
 
 // Alternatively: openssl rand -hex 32
 export function keyGen() {
@@ -16,6 +18,7 @@ export function keyGen() {
  * @returns {string} The encrypted data in hex format, including IV and authentication tag.
  */
 export function encrypt(plainText: string): string {
+  if (!CLICKHOUSE_FIELD_ENCRYPTION_ENABLED) return plainText;
   if (!ENCRYPTION_KEY) {
     throw new Error("Missing environment variable: `ENCRYPTION_KEY`");
   }
@@ -34,12 +37,14 @@ export function encrypt(plainText: string): string {
 }
 
 export function decrypt(text: string): string {
+  if (!CLICKHOUSE_FIELD_ENCRYPTION_ENABLED) return text;
   if (!ENCRYPTION_KEY) {
     throw new Error("Missing environment variable: `ENCRYPTION_KEY`");
   }
   const [ivHex, encryptedHex, authTagHex] = text.split(":");
   if (!ivHex || !encryptedHex || !authTagHex) {
-    throw new Error("Invalid or corrupted cipher format");
+    // Not an encrypted payload; return as-is
+    return text;
   }
 
   const iv = Buffer.from(ivHex, "hex");

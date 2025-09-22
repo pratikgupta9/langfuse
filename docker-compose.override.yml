@@ -1,0 +1,38 @@
+services:
+  postgres:
+    ports:
+      - "55432:5432"
+  clickhouse:
+    ports:
+      - "8125:8123"
+      - "9005:9000"
+  langfuse-web:
+    depends_on:
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:55432/postgres
+      DIRECT_URL: postgresql://postgres:postgres@host.docker.internal:55432/postgres
+      CLICKHOUSE_URL: http://host.docker.internal:8125
+      CLICKHOUSE_MIGRATION_URL: clickhouse://host.docker.internal:9005
+      LANGFUSE_CLICKHOUSE_ENCRYPTION_ENABLED: "true"
+      LANGFUSE_LOG_LEVEL: "info"
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000" 
+    ports:
+      - 3010:3000
+  langfuse-worker:
+    depends_on:
+      minio:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:55432/postgres
+      DIRECT_URL: postgresql://postgres:postgres@host.docker.internal:55432/postgres
+      CLICKHOUSE_URL: http://host.docker.internal:8125
+      CLICKHOUSE_MIGRATION_URL: clickhouse://host.docker.internal:9005
+      LANGFUSE_CLICKHOUSE_ENCRYPTION_ENABLED: "true"
+      LANGFUSE_LOG_LEVEL: "info"
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"  

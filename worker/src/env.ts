@@ -275,9 +275,16 @@ const EnvSchema = z.object({
     .number()
     .positive()
     .default(2),
+  // Toggle field-level encryption when writing to ClickHouse
+  LANGFUSE_CLICKHOUSE_ENCRYPTION_ENABLED: z
+    .enum(["true", "false"]) // stringly boolean for env
+    .default("false"),
 });
 
 export const env: z.infer<typeof EnvSchema> =
   process.env.DOCKER_BUILD === "1" // eslint-disable-line turbo/no-undeclared-env-vars
     ? (process.env as any)
     : EnvSchema.parse(removeEmptyEnvVariables(process.env));
+
+export const CLICKHOUSE_ENCRYPTION_ENABLED =
+  env.LANGFUSE_CLICKHOUSE_ENCRYPTION_ENABLED === "true";
